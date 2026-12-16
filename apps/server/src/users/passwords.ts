@@ -34,6 +34,16 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+let decoy: Promise<string> | undefined;
+
+/**
+ * The hash of a password nobody knows. Checking against it when a username does not exist makes
+ * a failed sign-in take as long as it does for a real user, so timing doesn't reveal usernames.
+ */
+export function decoyHash(): Promise<string> {
+  return (decoy ??= hashPassword(randomBytes(32).toString('base64url')));
+}
+
 /** A random password that is easy to read aloud or type, for admin resets. */
 export function generatePassword(): string {
   return randomBytes(12).toString('base64url');

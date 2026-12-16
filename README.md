@@ -257,7 +257,11 @@ docker exec jobify node apps/server/dist/cli.js reset-password <username>
   and leave sign-up turned off unless you need it.
 - On a brand-new instance, create the admin account straight away: until you do, whoever opens
   Jobify first becomes the admin.
-- The server fetches the URLs you import. Anyone with an account can make it request web pages.
+- The server fetches the URLs you import, so anyone with an account can make it request web pages.
+  Addresses on your own network are refused; set `IMPORT_ALLOW_PRIVATE=true` if you need to import
+  from an internal site.
+- Jobify believes the `X-Forwarded-*` headers of proxies on the same machine or a private network.
+  Set `TRUST_PROXY` to your proxy's address to trust only that, or to `false` if you don't use one.
 - Passwords are hashed with scrypt, sessions are stored as hashes, and sign-in attempts are
   rate-limited. API keys are stored in the database in your data directory and are never sent to
   the browser.

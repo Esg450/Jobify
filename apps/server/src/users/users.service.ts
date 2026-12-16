@@ -10,7 +10,7 @@ import { DATABASE, type Database } from '../database/database.module.js';
 import { jobs, sessions, users, type User, type UserProfile } from '../database/schema.js';
 import { HuntsService } from '../hunts/hunts.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { hashPassword, verifyPassword } from './passwords.js';
+import { decoyHash, hashPassword, verifyPassword } from './passwords.js';
 import { EMPTY_PROFILE, type ProfileDto } from './profile.dto.js';
 import type { PreferencesDto } from './preferences.dto.js';
 import { JOB_COLUMNS, normalizeDashboard, type UserPreferences } from './preferences.js';
@@ -58,7 +58,8 @@ export class UsersService {
     const user = await this.db.query.users.findFirst({
       where: eq(users.username, username.toLowerCase()),
     });
-    if (!user || !(await verifyPassword(password, user.passwordHash))) return null;
+    const valid = await verifyPassword(password, user?.passwordHash ?? (await decoyHash()));
+    if (!user || !valid) return null;
     return this.findById(user.id);
   }
 
