@@ -1,5 +1,9 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { Agent, fetch, type Response } from 'undici';
 import { describeFetchError } from '../common/errors.js';
+import { APP_CONFIG } from '../config/config.module.js';
+import type { AppConfig } from '../config/configuration.js';
+import { createPublicAgent, PrivateAddressError } from './private-address.js';
 
 const TIMEOUT_MS = 20_000;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -15,6 +19,13 @@ const BROWSER_HEADERS = {
 
 @Injectable()
 export class HttpFetcher {
+  private readonly agent: Agent;
+
+  constructor(@Inject(APP_CONFIG) config: Pick<AppConfig, 'allowPrivateImports'>) {
+    // Any user can import a URL, so by default the server won't fetch from its own network.
+    this.agent = config.allowPrivateImports ? new Agent() : createPublicAgent();
+  }
+
   text(url: string | URL): Promise<string> {
     return this.request(url, 'text/html,application/xhtml+xml', MAX_PAGE_BYTES);
   }
@@ -35,9 +46,15 @@ export class HttpFetcher {
       response = await fetch(target, {
         headers: { ...BROWSER_HEADERS, Accept: accept },
         redirect: 'follow',
+        dispatcher: this.agent,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (error) {
+      if (error instanceof Error && error.cause instanceof PrivateAddressError) {
+        throw new BadRequestException(
+          `${error.cause.message}, so it can't be imported. Paste the page instead.`,
+        );
+      }
       throw new BadGatewayException(
         `Could not reach ${target.hostname}: ${describeFetchError(error)}`,
       );
@@ -46,12 +63,19 @@ export class HttpFetcher {
     if (!response.ok) {
       throw new BadGatewayException(`${target.hostname} responded with ${response.status}`);
     }
-    const length = Number(response.headers.get('content-length') ?? 0);
-    if (length > maxBytes) throw new BadGatewayException('The page is too large to import');
+    return HttpFetcher.readBody(response, maxBytes);
+  }
 
-    const body = await response.text();
-    if (body.length > maxBytes) throw new BadGatewayException('The page is too large to import');
-    return body;
+  /** Reads the body, giving up as soon as it passes the limit rather than buffering it all. */
+  private static async readBody(response: Response, maxBytes: number): Promise<string> {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of response.body ?? []) {
+      size += chunk.byteLength;
+      if (size > maxBytes) throw new BadGatewayException('The page is too large to import');
+      chunks.push(chunk);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
   }
 
   private static validate(url: string | URL): URL {

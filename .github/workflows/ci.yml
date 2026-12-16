@@ -17,9 +17,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Only the image jobs may publish packages.
 permissions:
   contents: read
-  packages: write
 
 jobs:
   check:
@@ -58,6 +58,9 @@ jobs:
     name: Docker image
     needs: check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
       # Pull requests only prove the image builds; nothing is published.
       PUBLISH: ${{ github.event_name != 'pull_request' }}
@@ -103,6 +106,9 @@ jobs:
     name: JobSpy Docker image
     needs: jobspy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
       PUBLISH: ${{ github.event_name != 'pull_request' }}
     steps:
